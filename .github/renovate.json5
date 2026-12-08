@@ -1,0 +1,12 @@
+// https://docs.renovatebot.com/configuration-options/
+//
+// Rendered from blairham/.github baseline/renovate.json5.tmpl by `make sync`.
+// Everything every repository shares (schedule, the CodeQL and reusable-
+// workflow groups, the Go toolchain rules) is in the preset this extends, so
+// a change there reaches every repository without a re-sync. Rendered here is
+// only what differs: gomod groups derived from go.mod's direct requires, and
+// docker ignores from overrides/go-pre-commit.yml.
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: ["github>blairham/.github//renovate/default.json5"],
+}
