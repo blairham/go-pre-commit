@@ -147,6 +147,9 @@ homebrew_bottles:
     homepage: https://github.com/blairham/go-pre-commit
     description: A fast Go reimplementation of pre-commit
     license: Apache-2.0
+    # Bottles live on ghcr.io, so Homebrew reads their manifests.
+    bottles:
+      github_packages: blairham/go-pre-commit
     test: |
       system "#{bin}/pre-commit", "--version"
 

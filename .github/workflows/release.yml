@@ -69,6 +69,7 @@ jobs:
     needs: version
     permissions:
       contents: write # the GitHub release and its assets
+      packages: write # the homebrew bottles on ghcr.io
       # Keyless cosign and the provenance attestation both sign with the
       # workflow's OIDC identity.
       id-token: write
