@@ -15,8 +15,10 @@ import (
 	"strings"
 )
 
-// R is upstream's pre_commit/languages/r.py (4.7.0): hooks run through
-// Rscript inside a renv project built from the hook repo's renv.lock.
+// R is upstream's pre_commit/languages/r.py (4.7.0, plus the unmerged
+// pre-commit/pre-commit#3808 ported ahead of upstream at the maintainer's
+// request, #322): hooks run through Rscript inside a renv project built from
+// the hook repo's renv.lock.
 type R struct{}
 
 // Name is the language's name in a hook manifest.
@@ -31,8 +33,19 @@ func (r *R) GetDefaultVersion() string { return VersionDefault }
 // rRenvActivatedOpts is upstream's _RENV_ACTIVATED_OPTS.
 var rRenvActivatedOpts = []string{"--no-save", "--no-restore", "--no-site-file", "--no-environ"}
 
-// rUnset is the part of upstream's get_env_patch that removes a variable.
-var rUnset = []string{"RENV_PROJECT"}
+// rUnset is the part of upstream's get_env_patch that removes a variable:
+// RENV_PROJECT as 4.7.0 has it, and the profile, renv folder, library and
+// lockfile overrides that unmerged pre-commit/pre-commit#3808 adds, ported
+// ahead of upstream (#322), so a user's renv configuration cannot point the
+// hook env somewhere else.
+var rUnset = []string{
+	"RENV_PROJECT",
+	"RENV_PROFILE",
+	"RENV_PATHS_RENV",
+	"RENV_PATHS_LIBRARY",
+	"RENV_PATHS_LIBRARY_ROOT",
+	"RENV_PATHS_LOCKFILE",
+}
 
 // rEnvPatch is upstream's get_env_patch: R starts by sourcing the env's
 // activate.R, which loads the renv project.
@@ -135,15 +148,19 @@ func (r *R) HealthCheck(prefix, version string) error {
 }
 
 // rInstallScript is upstream's r_code_inst_environment. The hook repo's path
-// arrives as the script's argument rather than spliced into the source.
+// arrives as the script's argument rather than spliced into the source. As
+// in unmerged pre-commit/pre-commit#3808 (#322), renv's autoloader is enabled
+// while installing and in the activate.R every later run sources.
 const rInstallScript = `prefix_dir <- commandArgs(trailingOnly = TRUE)[1]
 options(
     repos = c(CRAN = "https://cran.rstudio.com"),
-    renv.consent = TRUE
+    renv.consent = TRUE,
+    renv.config.autoloader.enabled = TRUE
 )
 source("renv/activate.R")
 renv::restore()
 activate_statement <- paste0(
+  'options(renv.config.autoloader.enabled = TRUE); ',
   'suppressWarnings({',
   'old <- setwd("', getwd(), '"); ',
   'source("renv/activate.R"); ',
@@ -271,6 +288,9 @@ func rEntryValidate(entry []string) error {
 // rCmdFromHook is upstream's _cmd_from_hook: Rscript with renv's options,
 // then the expression, or the script — resolved against the hook repo
 // unless the hook is local (_prefix_if_file_entry) — then the hook's args.
+// The Rscript is rscriptExec's, the one HealthCheck and InstallEnvironment
+// run, not the entry's bare word: unmerged pre-commit/pre-commit#3808,
+// ported ahead of upstream (#322).
 func rCmdFromHook(prefix, entry string, args []string, isLocal bool) ([]string, error) {
 	cmd := ParseEntry(entry)
 	if err := rEntryValidate(cmd); err != nil {
@@ -284,7 +304,7 @@ func rCmdFromHook(prefix, entry string, args []string, isLocal bool) ([]string, 
 		}
 		part = []string{script}
 	}
-	argv := append([]string{cmd[0]}, rRenvActivatedOpts...)
+	argv := append([]string{rscriptExec()}, rRenvActivatedOpts...)
 	argv = append(argv, part...)
 	return append(argv, args...), nil
 }

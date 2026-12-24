@@ -14,6 +14,9 @@ import (
 
 // upstream's _entry_validate and _cmd_from_hook.
 func TestRCmdFromHook(t *testing.T) {
+	// Hooks run rscriptExec's Rscript (#322), so these cases need R_HOME unset.
+	t.Setenv("R_HOME", "")
+	os.Unsetenv("R_HOME")
 	opts := strings.Join(rRenvActivatedOpts, " ")
 	for _, c := range []struct {
 		entry   string
@@ -46,6 +49,24 @@ func TestRCmdFromHook(t *testing.T) {
 	}
 }
 
+// upstream #3808's test_r_parsing_uses_r_home_when_set: a hook runs the
+// Rscript the health check and install run, R_HOME's when it is set, not the
+// bare Rscript its entry names.
+func TestRCmdFromHookUsesRHome(t *testing.T) {
+	t.Setenv("R_HOME", "/custom/R")
+	argv, err := rCmdFromHook("/p", "Rscript some-script.R", nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join("/custom/R", "bin", "Rscript")
+	if runtime.GOOS == "windows" {
+		want += ".exe"
+	}
+	if argv[0] != want {
+		t.Errorf("argv[0] = %q, want %q", argv[0], want)
+	}
+}
+
 // fakeRscript puts an Rscript on PATH that records its argv, the env it saw
 // and the script it was handed, and answers the two version queries with
 // $FAKE_R_INSTALLED and $FAKE_R_CURRENT.
@@ -56,6 +77,7 @@ func fakeRscript(t *testing.T) (record string) {
 	script := `#!/bin/sh
 echo "argv: $*" >> ` + record + `
 echo "R_PROFILE_USER=$R_PROFILE_USER RENV_PROJECT=${RENV_PROJECT-unset} pwd=$(pwd)" >> ` + record + `
+env | grep '^RENV_' | sort | sed 's/^/renv-env: /' >> ` + record + `
 for a in "$@"; do
   case "$a" in
     *script.R)
@@ -123,6 +145,103 @@ func TestRRun(t *testing.T) {
 	}
 }
 
+// upstream #3808's get_env_patch: a user's renv configuration cannot point
+// the hook env at another profile, renv folder, library or lockfile — when a
+// hook runs, nor when R is run to check or build the env. Only the listed
+// variables go; other RENV_ settings pass through, as upstream's do.
+func TestRUnsetsRenvVariables(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake Rscript is a sh script")
+	}
+	record := fakeRscript(t)
+	for _, k := range []string{
+		"RENV_PROFILE", "RENV_PATHS_RENV", "RENV_PATHS_LIBRARY",
+		"RENV_PATHS_LIBRARY_ROOT", "RENV_PATHS_LOCKFILE",
+	} {
+		t.Setenv(k, "/users/own/"+k)
+	}
+	t.Setenv("RENV_DOWNLOAD_METHOD", "curl")
+	prefix := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(prefix, "renv-default"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	wantEnv := "renv-env: RENV_DOWNLOAD_METHOD=curl\n"
+
+	if _, _, err := (&R{}).Run(
+		context.Background(),
+		prefix,
+		t.TempDir(),
+		"Rscript hook.R",
+		nil,
+		nil,
+		"default",
+	); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(record)
+	if got := renvEnvLines(string(raw)); got != wantEnv {
+		t.Errorf("hook saw RENV_ variables:\n%s\nwant only:\n%s", got, wantEnv)
+	}
+
+	if err := os.Truncate(record, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FAKE_R_INSTALLED", "4.4.1")
+	t.Setenv("FAKE_R_CURRENT", "4.4.1")
+	if err := (&R{}).HealthCheck(prefix, "default"); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ = os.ReadFile(record)
+	if got := renvEnvLines(string(raw)); got != wantEnv+wantEnv {
+		t.Errorf("health check's R saw RENV_ variables:\n%s\nwant only, once per run:\n%s", got, wantEnv)
+	}
+}
+
+func renvEnvLines(record string) string {
+	var b strings.Builder
+	for line := range strings.Lines(record) {
+		if strings.HasPrefix(line, "renv-env: ") {
+			b.WriteString(line)
+		}
+	}
+	return b.String()
+}
+
+// upstream #3808: a hook runs R_HOME's Rscript, the one HealthCheck and
+// InstallEnvironment run, rather than whichever Rscript is first on PATH.
+func TestRRunUsesRHomeRscript(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake Rscript is a sh script")
+	}
+	record := fakeRscript(t)
+	rHome := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(rHome, "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	script := "#!/bin/sh\necho \"R_HOME Rscript: $*\" >> " + record + "\n"
+	if err := os.WriteFile(filepath.Join(rHome, "bin", "Rscript"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("R_HOME", rHome)
+	prefix := t.TempDir()
+	if _, _, err := (&R{}).Run(
+		context.Background(),
+		prefix,
+		t.TempDir(),
+		"Rscript hook.R",
+		nil,
+		nil,
+		"default",
+	); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(record)
+	want := "R_HOME Rscript: --no-save --no-restore --no-site-file --no-environ " + filepath.Join(prefix, "hook.R") + "\n"
+	if string(raw) != want {
+		t.Errorf("hook did not run R_HOME's Rscript alone:\n%s\nwant:\n%s", raw, want)
+	}
+}
+
 func TestRInstallEnvironment(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the fake Rscript is a sh script")
@@ -166,6 +285,14 @@ func TestRInstallEnvironment(t *testing.T) {
 	}
 	if !strings.Contains(got, "options(\n    install.packages.compile.from.source = \"never\",") {
 		t.Errorf("scripts should start with upstream's inline options:\n%s", got)
+	}
+	// upstream #3808: renv's autoloader is on while installing, and in the
+	// activate.R every later run sources.
+	if !strings.Contains(got, "    renv.consent = TRUE,\n    renv.config.autoloader.enabled = TRUE\n)") {
+		t.Errorf("the install should enable renv's autoloader:\n%s", got)
+	}
+	if !strings.Contains(got, "  'options(renv.config.autoloader.enabled = TRUE); ',\n  'suppressWarnings({',") {
+		t.Errorf("activate.R should enable renv's autoloader:\n%s", got)
 	}
 	if !strings.Contains(got, "renv::settings$r.version(as.character(getRversion()))") {
 		t.Errorf("the R version should be recorded:\n%s", got)

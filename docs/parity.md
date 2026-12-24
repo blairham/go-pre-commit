@@ -224,6 +224,17 @@ each `cargo install`, the hook's own and each `cli:` package's, so
 The upstream design is not settled; this follows the PR's latest head and will
 follow whatever upstream merges.
 
+**`r` hooks follow an upstream change 4.7.0 does not have yet.** At the
+maintainer's request, the still-unmerged
+[pre-commit/pre-commit#3808](https://github.com/pre-commit/pre-commit/pull/3808)
+is ported ahead of upstream (#322): hook runs, installs and health checks also
+unset `RENV_PROFILE`, `RENV_PATHS_RENV`, `RENV_PATHS_LIBRARY`,
+`RENV_PATHS_LIBRARY_ROOT` and `RENV_PATHS_LOCKFILE`; a hook runs
+`$R_HOME/bin/Rscript` when `R_HOME` is set, the same R the install and health
+check use; and renv's autoloader is enabled. An environment built while
+`RENV_PATHS_LIBRARY` or `RENV_PATHS_LIBRARY_ROOT` was set may need a
+`pre-commit clean` before it works again.
+
 ## Reporting a divergence
 
 Any behavior difference from Python pre-commit 4.6.x is a bug here. File it
