@@ -160,7 +160,9 @@ func download(url, path string) (err error) {
 
 // InstallEnvironment is upstream rust.install_environment (4.7.0). A
 // `cli:` dependency is a binary to `cargo install` into the env; any other
-// is a library crate the hook builds against, added with `cargo add`. For
+// is a library crate the hook builds against, added with `cargo add`; the
+// arguments after a `--` go to every `cargo install`, so a hook can select
+// crate features (upstream's unmerged pre-commit/pre-commit#3235). For
 // any version but `system` the toolchain is installed first through rustup,
 // and the builds run with a throwaway RUSTUP_HOME.
 func (r *Rust) InstallEnvironment(prefix, version string, additionalDeps []string) (err error) {
@@ -169,7 +171,7 @@ func (r *Rust) InstallEnvironment(prefix, version string, additionalDeps []strin
 		return err
 	}
 
-	libDeps, packages := rustDeps(additionalDeps)
+	libDeps, packages, cargoParams := rustDeps(additionalDeps)
 
 	env := rustEnvPatch(envDir, version)
 	if version != VersionSystem {
@@ -192,6 +194,7 @@ func (r *Rust) InstallEnvironment(prefix, version string, additionalDeps []strin
 	for _, pkg := range packages {
 		//nolint:goconst // cargo's verb; each backend's "install" is its own tool's
 		argv := append([]string{"cargo", "install", "--bins", "--root", envDir}, pkg...)
+		argv = append(argv, cargoParams...)
 		if err := rustCmd(prefix, env, argv...); err != nil {
 			return err
 		}
@@ -199,12 +202,19 @@ func (r *Rust) InstallEnvironment(prefix, version string, additionalDeps []strin
 	return nil
 }
 
-// rustDeps splits additional_dependencies into the library crates and the
-// packages to cargo install: the hook's own, then each cli: dependency,
-// at its version when it gives one.
-func rustDeps(additionalDeps []string) (libDeps []string, packages [][]string) {
+// rustDeps splits additional_dependencies into the library crates, the
+// packages to cargo install (the hook's own, then each cli: dependency, at
+// its version when it gives one), and the arguments after the first `--`,
+// which every cargo install is given. The `--` split is upstream's unmerged
+// pre-commit/pre-commit#3235, ported ahead of upstream: 4.7.0 has no such
+// split and would hand `--` and what follows it to cargo add.
+func rustDeps(additionalDeps []string) (libDeps []string, packages [][]string, cargoParams []string) {
 	packages = [][]string{{"--path", "."}}
-	for _, dep := range additionalDeps {
+	for i, dep := range additionalDeps {
+		if dep == "--" {
+			cargoParams = additionalDeps[i+1:]
+			break
+		}
 		cli, ok := strings.CutPrefix(dep, "cli:")
 		if !ok {
 			libDeps = append(libDeps, dep)
@@ -217,7 +227,7 @@ func rustDeps(additionalDeps []string) (libDeps []string, packages [][]string) {
 			packages = append(packages, []string{pkg})
 		}
 	}
-	return libDeps, packages
+	return libDeps, packages, cargoParams
 }
 
 // crateSpecs is each library dependency as cargo add takes it,
