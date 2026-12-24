@@ -57,6 +57,11 @@ jobs:
     if: needs.release-please.outputs.release_created == 'true'
     permissions:
       contents: write
+      # release.yml's job pushes the homebrew bottles to ghcr.io. A called
+      # workflow may not ask for more than its caller grants; when it does,
+      # GitHub refuses to start the run at all (startup_failure), for every
+      # push, release-please step included.
+      packages: write
       id-token: write
       attestations: write
     uses: ./.github/workflows/release.yml
