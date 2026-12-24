@@ -119,8 +119,8 @@ config. Redirect with `t.TempDir()` and `t.Setenv` — including `PRE_COMMIT_HOM
   request, `chore(main): release X.Y.Z`, with the next version and its
   `CHANGELOG.md` section. Merging it is the release: it tags `vX.Y.Z`, and
   `release-please.yml` calls `release.yml` to publish it and then move the
-  `v4` alias tag. Never tag by hand. `Release-As: X.Y.Z` in a PR body forces
-  a version. A title that went wrong after the merge is fixed on the merged
+  `v4` alias tag. Never tag by hand. A title that went wrong after the merge
+  is fixed on the merged
   pull request: add the messages it should have had between
   `BEGIN_COMMIT_OVERRIDE` and `END_COMMIT_OVERRIDE` in its body, **separated
   by blank lines** (one message per line reads as a single message with the
@@ -136,9 +136,26 @@ config. Redirect with `t.TempDir()` and `t.Setenv` — including `PRE_COMMIT_HOM
   release-please's proposal is right for the usual release, `fix:` changes
   inside the current parity line (4.7.2 → 4.7.3). When it is not — a `feat:`
   that is still 4.7 parity would propose 4.8.0, and moving to 4.8 parity is a
-  deliberate step rather than a side effect of one `feat:` — put
-  `Release-As: X.Y.Z` in the body of a pull request merged before the
-  release, and release-please's pull request takes that version instead.
+  deliberate step rather than a side effect of one `feat:` — give a merged
+  pull request a commit-override block whose message carries a
+  `Release-As: X.Y.Z` footer, after a blank line, in the same message:
+
+  ```
+  BEGIN_COMMIT_OVERRIDE
+  feat(ci): the merged pull request's title
+
+  Release-As: 4.7.3
+  END_COMMIT_OVERRIDE
+  ```
+
+  release-please's pull request takes that version on its next run (re-run
+  the last Release Please run rather than waiting for a merge). A bare
+  `Release-As:` line in a PR body does **nothing**: squash merges here take
+  the commits' messages, not the PR body, and release-please reads footers
+  from the commit message or an override, never from the rest of the body.
+  The blank line is safe because release-please splits an override into
+  several messages only where a blank line is followed by a commit type
+  (`feat:`, `fix(x):` ...), and `Release-As:` is not one.
 
 ## Adding a language backend
 
