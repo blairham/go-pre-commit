@@ -77,8 +77,8 @@ const juliaInstallScript = `
         `
 
 // InstallEnvironment is upstream's install_environment: copy the hook repo's
-// project and manifest into the env (or start from an empty Project.toml),
-// then instantiate it and add any additional dependencies.
+// project, manifest and src/ into the env (or start from an empty
+// Project.toml), then instantiate it and add any additional dependencies.
 func (j *Julia) InstallEnvironment(prefix, version string, additionalDeps []string) error {
 	envDir := filepath.Join(prefix, j.EnvironmentDir()+"-"+version)
 	if err := os.MkdirAll(envDir, 0o755); err != nil { // #nosec G301 -- as upstream's os.makedirs
@@ -102,6 +102,15 @@ func (j *Julia) InstallEnvironment(prefix, version string, additionalDeps []stri
 	}
 	if _, err := copyFirstFile(prefix, envDir, "JuliaManifest.toml", "Manifest.toml"); err != nil {
 		return err
+	}
+
+	// Copy the hook repo's src/ too, so a hook that lives inside a Julia
+	// package (whose Project.toml names the package itself) can load it.
+	// Unmerged upstream pre-commit/pre-commit#3497, ported ahead of upstream.
+	if info, err := os.Stat(filepath.Join(prefix, "src")); err == nil && info.IsDir() {
+		if err := copyTreeMerge(filepath.Join(prefix, "src"), filepath.Join(envDir, "src")); err != nil {
+			return err
+		}
 	}
 
 	args := append([]string{"--startup-file=no", "-e", juliaInstallScript, "--", envDir}, additionalDeps...)

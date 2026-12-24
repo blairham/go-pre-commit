@@ -198,3 +198,62 @@ func TestJuliaInstallEnvironment(t *testing.T) {
 		}
 	})
 }
+
+// Unmerged upstream pre-commit/pre-commit#3497: a hook repo's src/ is copied
+// into the env alongside the project, so a hook inside a Julia package can
+// load that package; an existing src/ in the env is merged into
+// (dirs_exist_ok=True).
+func TestJuliaInstallEnvironmentCopiesSrc(t *testing.T) {
+	log := fakeJulia(t)
+	prefix := t.TempDir()
+	envDir := filepath.Join(prefix, "juliaenv-default")
+	files := map[string]string{
+		"Project.toml":                "name = \"ExamplePkg\"\n",
+		"src/ExamplePkg.jl":           "module ExamplePkg end\n",
+		"src/sub/helpers.jl":          "helper() = 1\n",
+		"scripts/main.jl":             "using ExamplePkg\n",
+		"juliaenv-default/src/old.jl": "# left from an earlier install\n",
+	}
+	for name, content := range files {
+		path := filepath.Join(prefix, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := (&Julia{}).InstallEnvironment(prefix, "default", nil); err != nil {
+		t.Fatalf("InstallEnvironment: %v", err)
+	}
+	readJuliaLog(t, log)
+	for _, name := range []string{"src/ExamplePkg.jl", "src/sub/helpers.jl", "src/old.jl"} {
+		want := files[name]
+		if name == "src/old.jl" {
+			want = files["juliaenv-default/src/old.jl"]
+		}
+		got, err := os.ReadFile(filepath.Join(envDir, filepath.FromSlash(name)))
+		if err != nil || string(got) != want {
+			t.Errorf("%s in env = %q (%v), want %q", name, got, err, want)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(envDir, "scripts")); err == nil {
+		t.Error("scripts/ copied into the env; only src/ should be")
+	}
+}
+
+func TestJuliaInstallEnvironmentWithoutSrc(t *testing.T) {
+	log := fakeJulia(t)
+	prefix := t.TempDir()
+	// A src that is a file, not a directory, is not copied (os.path.isdir).
+	if err := os.WriteFile(filepath.Join(prefix, "src"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := (&Julia{}).InstallEnvironment(prefix, "default", nil); err != nil {
+		t.Fatalf("InstallEnvironment: %v", err)
+	}
+	readJuliaLog(t, log)
+	if _, err := os.Lstat(filepath.Join(prefix, "juliaenv-default", "src")); err == nil {
+		t.Error("src copied into the env although the hook repo has no src/ directory")
+	}
+}
