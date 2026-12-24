@@ -16,6 +16,24 @@ Conventional Commit titles of the pull requests it carries, and proposes the
 next version from them; CONTRIBUTING.md says how a release keeps to upstream
 parity anyway.
 
+## [4.7.3](https://github.com/blairham/go-pre-commit/compare/v4.7.2...v4.7.3) (2026-12-24)
+
+
+### Added
+
+* **ci:** add pre-commit-ci, which runs hooks on a CI change as one staged commit ([e1b90df](https://github.com/blairham/go-pre-commit/commit/e1b90df9ba51c83b1330e8b74a3a3ceb2556d51e))
+* **julia:** copy the hook repo's src/ into the environment ([#324](https://github.com/blairham/go-pre-commit/issues/324)) ([bb23bcb](https://github.com/blairham/go-pre-commit/commit/bb23bcb0a9b5d84c8a3fd604fb53aa19da6d8493)), closes [#323](https://github.com/blairham/go-pre-commit/issues/323)
+* **julia:** select a juliaup channel from language_version ([#330](https://github.com/blairham/go-pre-commit/issues/330)) ([553ed5d](https://github.com/blairham/go-pre-commit/commit/553ed5d7c903b11f9db509ab08044c9c87ab4ac5)), closes [#329](https://github.com/blairham/go-pre-commit/issues/329)
+* **release:** host the homebrew bottles on GitHub Packages ([#317](https://github.com/blairham/go-pre-commit/issues/317)) ([c0fb016](https://github.com/blairham/go-pre-commit/commit/c0fb01692b1ba1d2f64593e2bbce706f03b32daa))
+* **rust:** pass arguments after -- in additional_dependencies to cargo install ([#326](https://github.com/blairham/go-pre-commit/issues/326)) ([36668f0](https://github.com/blairham/go-pre-commit/commit/36668f02abc1574866e50c050951459d2c623562))
+* **store:** fetch the tag for a tag rev in a shallow clone ([#327](https://github.com/blairham/go-pre-commit/issues/327)) ([6917452](https://github.com/blairham/go-pre-commit/commit/6917452d76d39c1c7fb9427b58397c839c1e426a)), closes [#319](https://github.com/blairham/go-pre-commit/issues/319)
+
+
+### Fixed
+
+* **hook-impl:** check only the rebased commits on pre-push ([#325](https://github.com/blairham/go-pre-commit/issues/325)) ([8166f04](https://github.com/blairham/go-pre-commit/commit/8166f04bcfb45d652b9c3fd08713fc7e5c9f1f7a)), closes [#320](https://github.com/blairham/go-pre-commit/issues/320)
+* **r:** port upstream [#3808](https://github.com/blairham/go-pre-commit/issues/3808), harden R support ahead of 4.7.0 ([#328](https://github.com/blairham/go-pre-commit/issues/328)) ([6b5cd3c](https://github.com/blairham/go-pre-commit/commit/6b5cd3c88ab655806b867ff5e110da97e0422da9))
+
 ## [4.7.2] - 2026-11-15
 
 ### Fixed
