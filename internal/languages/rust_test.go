@@ -104,6 +104,24 @@ func TestRustInstallEnvironment(t *testing.T) {
 		})
 	})
 
+	// upstream's unmerged pre-commit/pre-commit#3235: what follows `--` is
+	// appended to every cargo install, and is neither a crate nor a package.
+	t.Run("arguments after -- go to every cargo install", func(t *testing.T) {
+		record := rustFakes(t, false)
+		prefix := t.TempDir()
+		deps := []string{"cli:ripgrep:14.0.0", "serde:1.0", "--", "--features", "foo"}
+		if err := (&Rust{}).InstallEnvironment(prefix, "system", deps); err != nil {
+			t.Fatal(err)
+		}
+		env := filepath.Join(prefix, "rustenv-system")
+		tail := "|CARGO_HOME=|RUSTUP_HOME=|RUSTUP_TOOLCHAIN=unset"
+		assertSliceEqual(t, readCalls(t, record), []string{
+			"cargo add serde@1.0" + tail,
+			"cargo install --bins --root " + env + " --path . --features foo" + tail,
+			"cargo install --bins --root " + env + " ripgrep --version 14.0.0 --features foo" + tail,
+		})
+	})
+
 	t.Run("default downloads rustup", func(t *testing.T) {
 		record := rustFakes(t, false)
 		prefix := t.TempDir()
@@ -130,6 +148,63 @@ func TestRustInstallEnvironment(t *testing.T) {
 			"cargo install --bins --root " + env + " --path .|CARGO_HOME=|RUSTUP_HOME=set|RUSTUP_TOOLCHAIN=1.80.0",
 		})
 	})
+}
+
+// upstream's unmerged pre-commit/pre-commit#3235 splits additional_dependencies
+// at the first `--`: everything after it, a later `--` and a `cli:` included,
+// is an argument for cargo install, never a dependency.
+func TestRustDepsCargoParams(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		deps     []string
+		libDeps  []string
+		packages [][]string
+		params   []string
+	}{
+		{
+			name:     "no --",
+			deps:     []string{"serde", "cli:fd-find"},
+			libDeps:  []string{"serde"},
+			packages: [][]string{{"--path", "."}, {"fd-find"}},
+		},
+		{
+			name:     "only --",
+			deps:     []string{"--", "--features", "foo"},
+			packages: [][]string{{"--path", "."}},
+			params:   []string{"--features", "foo"},
+		},
+		{
+			name:     "dependencies then --",
+			deps:     []string{"shellharden:4.2.0", "cli:git-version", "--", "--features", "foo"},
+			libDeps:  []string{"shellharden:4.2.0"},
+			packages: [][]string{{"--path", "."}, {"git-version"}},
+			params:   []string{"--features", "foo"},
+		},
+		{
+			name:     "after the first -- nothing is a dependency",
+			deps:     []string{"--", "--locked", "cli:ripgrep", "--", "anyhow"},
+			packages: [][]string{{"--path", "."}},
+			params:   []string{"--locked", "cli:ripgrep", "--", "anyhow"},
+		},
+		{
+			name:     "trailing --",
+			deps:     []string{"anyhow", "--"},
+			libDeps:  []string{"anyhow"},
+			packages: [][]string{{"--path", "."}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			libDeps, packages, params := rustDeps(tc.deps)
+			assertSliceEqual(t, libDeps, tc.libDeps)
+			assertSliceEqual(t, params, tc.params)
+			if len(packages) != len(tc.packages) {
+				t.Fatalf("packages = %q, want %q", packages, tc.packages)
+			}
+			for i := range packages {
+				assertSliceEqual(t, packages[i], tc.packages[i])
+			}
+		})
+	}
 }
 
 func TestRustEnvPatch(t *testing.T) {

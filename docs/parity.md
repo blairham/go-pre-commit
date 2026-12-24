@@ -212,6 +212,18 @@ one. This tool then walks the commits the remote has on no ref instead, as it
 already does for a new branch. Until upstream merges the PR, this is a known
 divergence from 4.7.0 in that one case.
 
+**Rust hooks can pass arguments to `cargo install`.** This one is also ahead of
+upstream: it ports the unmerged
+[pre-commit/pre-commit#3235](https://github.com/pre-commit/pre-commit/pull/3235)
+(for [#3230](https://github.com/pre-commit/pre-commit/issues/3230) and
+[#3162](https://github.com/pre-commit/pre-commit/issues/3162)). Every entry
+after the first `--` in a rust hook's `additional_dependencies` is appended to
+each `cargo install`, the hook's own and each `cli:` package's, so
+`["--", "--features", "foo"]` builds the hook with feature `foo`. Pre-commit
+4.7.0 instead passes `--` and what follows it to `cargo add` as crate names.
+The upstream design is not settled; this follows the PR's latest head and will
+follow whatever upstream merges.
+
 ## Reporting a divergence
 
 Any behavior difference from Python pre-commit 4.6.x is a bug here. File it
