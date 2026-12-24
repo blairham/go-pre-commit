@@ -235,6 +235,29 @@ check use; and renv's autoloader is enabled. An environment built while
 `RENV_PATHS_LIBRARY` or `RENV_PATHS_LIBRARY_ROOT` was set may need a
 `pre-commit clean` before it works again.
 
+**A shallow clone at a tag also fetches that tag.** This one is ahead of
+upstream: it ports the unmerged
+[pre-commit/pre-commit#3617](https://github.com/pre-commit/pre-commit/pull/3617)
+(#319). After the shallow fetch of `rev`, this tool also runs
+`git fetch origin refs/tags/<rev>:refs/tags/<rev> --depth=1`, so hooks that read
+version metadata from tags (`git describe`, as golangci-lint's build does) see
+the tag pre-commit 4.7.0 leaves out. The extra fetch is best-effort: when `rev`
+is a sha or a branch it fails silently and the clone goes on as before. It costs
+one more remote round trip on every shallow clone, including those where it
+cannot succeed, which is the cost upstream's maintainer has objected to.
+
+**`julia` hooks copy `src/` and honor `language_version`.** Both are ahead of
+upstream, porting two unmerged PRs. From
+[pre-commit/pre-commit#3497](https://github.com/pre-commit/pre-commit/pull/3497)
+(#323): installing a julia hook also copies the hook repo's `src/` directory
+into the environment alongside `Project.toml` and `Manifest.toml`, so a hook can
+live inside the Julia package it runs. From
+[pre-commit/pre-commit#3498](https://github.com/pre-commit/pre-commit/pull/3498)
+(#329): a `language_version` other than `default` or `system` is passed to
+install and to hook runs as `JULIAUP_CHANNEL`. That only has an effect when
+`julia` comes from juliaup, and a channel juliaup has not installed fails with
+juliaup's own error. Pre-commit 4.7.0 does neither.
+
 ## Reporting a divergence
 
 Any behavior difference from Python pre-commit 4.6.x is a bug here. File it
