@@ -33,9 +33,11 @@ make clean       # remove build/, coverage artifacts
 
 ```
 main.go                  # Entry point — delegates to internal/cli.Run()
+cmd/pre-commit-ci/       # Second binary: the experimental CI runner (docs/ci.md) — delegates to internal/ci.Main()
 action.yml               # Composite GitHub Action (repo root) — see CI/CD below
 
 internal/
+  ci/                    # pre-commit-ci: resolve the change, stage it on its merge base, run, summarize
   cli/                   # Command definitions; each command implements cli.Command
   config/                # .pre-commit-config.yaml parsing; holds Version (ldflags target)
   fsutil/                # Filesystem helpers

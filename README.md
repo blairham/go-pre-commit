@@ -264,6 +264,7 @@ CI builds, signs, and notarizes cross-platform binaries, publishes a GitHub rele
 | [Should you use this?](docs/comparison.md) | The case for staying on Python pre-commit, and the narrow case against it |
 | [Parity](docs/parity.md) | What is measured, what is not, and which languages are actually proven |
 | [Stability](docs/stability.md) | What the version number means, and what is frozen |
+| [pre-commit-ci](docs/ci.md) | Experimental: run the hooks on a CI change as one staged commit, and fail on findings |
 | [Contributing](CONTRIBUTING.md) | How to report a divergence — the most useful thing you can send |
 | [Security](SECURITY.md) | What is in scope, and how to report privately |
 | [Launch playbook](docs/announcement.md) | What is claimed, what is not, and the weak points stated up front |

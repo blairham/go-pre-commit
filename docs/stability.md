@@ -45,6 +45,8 @@ in its notes, prominently.
   any release.
 - Log and progress output that is not part of upstream's documented output.
 - The set of platforms with published binaries.
+- `pre-commit-ci` ([ci.md](ci.md)), the experimental CI runner: its flags and
+  output can change in any release until it ships in the release archives.
 - Which languages are *proven*, in the sense of [parity.md](parity.md) — that
   table should only ever improve, but it is a status report, not a promise.
 
