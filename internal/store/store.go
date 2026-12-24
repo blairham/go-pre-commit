@@ -208,12 +208,21 @@ func cloneInto(dest, repo, rev string) error {
 	return nil
 }
 
-// shallowClone is upstream's Store._shallow_clone.
+// shallowClone is upstream's Store._shallow_clone, with the tag fetch from
+// pre-commit/pre-commit#3617, which upstream has not merged (#319). Fetching
+// rev on its own fills FETCH_HEAD and writes no ref, so a tag rev leaves a
+// clone with no tags in it, and a hook that reads its version from git (`git
+// describe`, a VCS-versioned build) finds nothing. The second fetch writes
+// the tag when rev is one. It is best-effort, as upstream's check=False is:
+// for a sha or a branch there is no such tag, so it fails, and the failure is
+// ignored.
 func shallowClone(rev string, git func(...string) error) error {
 	const cfg = "protocol.version=2"
 	if err := git("-c", cfg, "fetch", "origin", rev, "--depth=1"); err != nil {
 		return err
 	}
+	spec := "refs/tags/" + rev + ":refs/tags/" + rev
+	_ = git("-c", cfg, "fetch", "origin", spec, "--depth=1") //nolint:errcheck // check=False
 	if err := git("checkout", "FETCH_HEAD"); err != nil {
 		return err
 	}
