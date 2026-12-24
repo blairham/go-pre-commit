@@ -239,6 +239,12 @@ func copyTree(src, dst string) error {
 	if _, err := os.Lstat(dst); err == nil {
 		return fmt.Errorf("[Errno 17] File exists: '%s'", dst)
 	}
+	return copyTreeMerge(src, dst)
+}
+
+// copyTreeMerge is shutil.copytree(..., dirs_exist_ok=True): directories that
+// already exist in dst are merged into and files in them are overwritten.
+func copyTreeMerge(src, dst string) error {
 	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
