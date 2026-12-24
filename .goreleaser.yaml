@@ -12,7 +12,8 @@ before:
     - grep -qE "^pre-commit==[0-9]" .github/requirements/parity.in
 
 builds:
-  - id: pre-commit
+  - &build
+    id: pre-commit
     binary: pre-commit
     main: .
     env:
@@ -47,6 +48,14 @@ builds:
       - -X main.commit={{.Commit}}
       - -X main.date={{.Date}}
 
+  # pre-commit-ci (docs/ci.md): the same targets and ldflags, so it ships in
+  # every archive beside pre-commit. It stays out of the Homebrew formula:
+  # homebrew_bottles' `ids` selects builds, and lists only pre-commit.
+  - <<: *build
+    id: pre-commit-ci
+    binary: pre-commit-ci
+    main: ./cmd/pre-commit-ci
+
 archives:
   - id: default
     formats:
@@ -72,6 +81,7 @@ notarize:
     - enabled: '{{ isEnvSet "MACOS_SIGN_P12" }}'
       ids:
         - pre-commit
+        - pre-commit-ci
       sign:
         certificate: "{{.Env.MACOS_SIGN_P12}}"
         password: "{{.Env.MACOS_SIGN_PASSWORD}}"
