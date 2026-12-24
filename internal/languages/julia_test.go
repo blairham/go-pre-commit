@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -26,7 +27,7 @@ func TestJuliaEnvMatchesUpstreamEnvPatch(t *testing.T) {
 		"JULIA_LOAD_PATH=" + envDir,
 		"JULIA_DEPOT_PATH=" + filepath.Join(envDir, "depot") + string(os.PathListSeparator),
 	}
-	got := juliaEnv(envDir)
+	got := juliaEnv(envDir, "default")
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("juliaEnv(%q) = %v, want %v", envDir, got, want)
 	}
@@ -47,7 +48,7 @@ func fakeJulia(t *testing.T) (log string) {
 	log = filepath.Join(t.TempDir(), "julia.log")
 	script := "#!/bin/sh\n" +
 		"for a in \"$@\"; do printf 'arg=%s\\n' \"$(printf %s \"$a\" | tr '\\n' '\\034')\"; done >> " + log + "\n" +
-		"printf 'load=%s\\ndepot=%s\\nproject=%s\\n' \"$JULIA_LOAD_PATH\" \"$JULIA_DEPOT_PATH\" \"${JULIA_PROJECT-<unset>}\" >> " + log + "\n"
+		"printf 'load=%s\\ndepot=%s\\nproject=%s\\nchannel=%s\\n' \"$JULIA_LOAD_PATH\" \"$JULIA_DEPOT_PATH\" \"${JULIA_PROJECT-<unset>}\" \"${JULIAUP_CHANNEL-<unset>}\" >> " + log + "\n"
 	if err := os.WriteFile(filepath.Join(bin, "julia"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -55,6 +56,12 @@ func fakeJulia(t *testing.T) (log string) {
 	t.Setenv("JULIA_DEPOT_PATH", "/shared/depot")
 	t.Setenv("JULIA_LOAD_PATH", "/shared/load")
 	t.Setenv("JULIA_PROJECT", "/shared/project")
+	// Start without a JULIAUP_CHANNEL, whatever the developer's shell has;
+	// t.Setenv restores it afterwards.
+	t.Setenv("JULIAUP_CHANNEL", "")
+	if err := os.Unsetenv("JULIAUP_CHANNEL"); err != nil {
+		t.Fatal(err)
+	}
 	return log
 }
 
@@ -73,7 +80,10 @@ func readJuliaLog(t *testing.T, log string) (args, env []string) {
 		switch {
 		case strings.HasPrefix(line, "arg="):
 			args = append(args, strings.TrimPrefix(line, "arg="))
-		case strings.HasPrefix(line, "load="), strings.HasPrefix(line, "depot="), strings.HasPrefix(line, "project="):
+		case strings.HasPrefix(line, "load="),
+			strings.HasPrefix(line, "depot="),
+			strings.HasPrefix(line, "project="),
+			strings.HasPrefix(line, "channel="):
 			env = append(env, line)
 		}
 	}
@@ -85,6 +95,56 @@ func wantJuliaEnv(envDir string) []string {
 		"load=" + envDir,
 		"depot=" + filepath.Join(envDir, "depot") + string(os.PathListSeparator),
 		"project=<unset>",
+		"channel=<unset>",
+	}
+}
+
+// Unmerged upstream pre-commit/pre-commit#3498: a language_version other
+// than system or default becomes JULIAUP_CHANNEL; those two leave it alone.
+func TestJuliaEnvSetsJuliaupChannel(t *testing.T) {
+	envDir := filepath.Join("prefix", "juliaenv-1.10.10")
+	for _, tc := range []struct {
+		version, want string
+	}{
+		{version: "default"},
+		{version: "system"},
+		{version: "1.10.10", want: "JULIAUP_CHANNEL=1.10.10"},
+		{version: "release", want: "JULIAUP_CHANNEL=release"},
+	} {
+		var got []string
+		for _, kv := range juliaEnv(envDir, tc.version) {
+			if strings.HasPrefix(kv, "JULIAUP_CHANNEL=") {
+				got = append(got, kv)
+			}
+		}
+		if tc.want == "" && len(got) != 0 {
+			t.Errorf("juliaEnv(_, %q) sets %v, want no JULIAUP_CHANNEL", tc.version, got)
+		}
+		if tc.want != "" && (len(got) != 1 || got[0] != tc.want) {
+			t.Errorf("juliaEnv(_, %q) sets %v, want [%s]", tc.version, got, tc.want)
+		}
+	}
+}
+
+// The channel reaches julia both when the env is installed and when the hook
+// runs, as upstream applies get_env_patch to both.
+func TestJuliaLanguageVersionReachesJulia(t *testing.T) {
+	log := fakeJulia(t)
+	prefix := t.TempDir()
+	j := &Julia{}
+	if err := j.InstallEnvironment(prefix, "1.10.10", nil); err != nil {
+		t.Fatalf("InstallEnvironment: %v", err)
+	}
+	_, env := readJuliaLog(t, log)
+	if !slices.Contains(env, "channel=1.10.10") {
+		t.Errorf("install env = %q, want channel=1.10.10", env)
+	}
+	if _, _, err := j.Run(context.Background(), prefix, t.TempDir(), "hook.jl", nil, nil, "1.10.10"); err != nil {
+		t.Fatal(err)
+	}
+	_, env = readJuliaLog(t, log)
+	if !slices.Contains(env, "channel=1.10.10") {
+		t.Errorf("run env = %q, want channel=1.10.10", env)
 	}
 }
 

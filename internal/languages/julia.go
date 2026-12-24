@@ -39,11 +39,20 @@ var juliaUnset = []string{"JULIA_PROJECT"}
 // (4.6.1, pre-commit/pre-commit#3711). The depot's trailing separator leaves
 // an empty entry, which julia expands to its default depots, so the bundled
 // stdlib and its precompile caches remain available.
-func juliaEnv(envDir string) []string {
-	return []string{
+//
+// A language_version other than system or default selects a juliaup
+// channel through JULIAUP_CHANNEL, so juliaup's julia launcher runs that
+// toolchain; pre-commit does not install it. Unmerged upstream
+// pre-commit/pre-commit#3498, ported ahead of upstream.
+func juliaEnv(envDir, version string) []string {
+	env := []string{
 		"JULIA_LOAD_PATH=" + envDir,
 		"JULIA_DEPOT_PATH=" + filepath.Join(envDir, "depot") + string(os.PathListSeparator),
 	}
+	if version != VersionSystem && version != VersionDefault {
+		env = append(env, "JULIAUP_CHANNEL="+version)
+	}
+	return env
 }
 
 // juliaInstallScript is upstream's install_environment julia_code, verbatim.
@@ -116,7 +125,7 @@ func (j *Julia) InstallEnvironment(prefix, version string, additionalDeps []stri
 	args := append([]string{"--startup-file=no", "-e", juliaInstallScript, "--", envDir}, additionalDeps...)
 	cmd := command("julia", args...)
 	cmd.Dir = prefix
-	cmd.Env = append(environWithout(cmd.Environ(), juliaUnset), juliaEnv(envDir)...)
+	cmd.Env = append(environWithout(cmd.Environ(), juliaUnset), juliaEnv(envDir, version)...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("julia install failed: %s: %w", string(out), err)
 	}
@@ -171,5 +180,5 @@ func (j *Julia) Run(
 	argv = append(argv, parts[1:]...)
 	argv = append(argv, args...)
 	argv = append(argv, fileArgs...)
-	return runHookArgv(ctx, workDir, argv, juliaEnv(envDir), juliaUnset)
+	return runHookArgv(ctx, workDir, argv, juliaEnv(envDir, version), juliaUnset)
 }
