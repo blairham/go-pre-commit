@@ -6,7 +6,8 @@ fail. It fixes nothing.
 
 It is a second binary, outside the `pre-commit` CLI, so nothing in the
 [frozen contract](stability.md#what-is-frozen) changes. It is **experimental**:
-it is not in the release archives yet, and its flags may change until it is.
+it ships in every release archive beside `pre-commit` (not in the Homebrew
+formula), and its flags may change until its GitHub Action ships.
 
 ## Why it exists
 
