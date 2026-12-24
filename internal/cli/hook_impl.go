@@ -249,11 +249,16 @@ const z40 = "0000000000000000000000000000000000000000"
 // stdin it decides which commits are being pushed:
 //
 //   - a deletion (local sha all zeros) is skipped;
-//   - when the remote sha is a commit we have, check remote_sha..local_sha;
-//   - otherwise (a new branch, or a remote tip we never fetched) walk the
-//     commits not on any ref of <remote>; none means nothing new is pushed and
-//     the line is skipped, a root commit among them means the whole tree is
-//     new (--all-files), else check from the first new commit's parent.
+//   - when the remote sha is a commit we have and an ancestor of the local
+//     sha, check remote_sha..local_sha (the ancestor condition is unmerged
+//     upstream pre-commit/pre-commit#3427: after a rebase the old remote tip
+//     is still known but no longer an ancestor, and that range would sweep in
+//     every change between the old and new bases);
+//   - otherwise (a new branch, a rebased branch, or a remote tip we never
+//     fetched) walk the commits not on any ref of <remote>; none means
+//     nothing new is pushed and the line is skipped, a root commit among
+//     them means the whole tree is new (--all-files), else check from the
+//     first new commit's parent.
 //
 // The first line that yields something wins. A nil result with a nil error
 // means nothing needs checking, and upstream then runs no hooks at all.
@@ -278,7 +283,7 @@ func prePushArgs(dir, remoteName, remoteURL string, stdin []byte) ([]string, err
 		if localSHA == z40 {
 			continue
 		}
-		if remoteSHA != z40 && revExists(dir, remoteSHA) {
+		if remoteSHA != z40 && revExists(dir, remoteSHA) && isAncestor(dir, remoteSHA, localSHA) {
 			return append([]string{"--from-ref", remoteSHA, "--to-ref", localSHA}, common...), nil
 		}
 
@@ -315,6 +320,18 @@ func prePushArgs(dir, remoteName, remoteURL string, stdin []byte) ([]string, err
 // stderr is not captured.
 func revExists(dir, rev string) bool {
 	cmd := git.Command("cat-file", "-e", rev+"^{commit}")
+	cmd.Dir = dir
+	cmd.Env = git.NoGitEnv()
+	cmd.Stderr = os.Stderr
+	return cmd.Run() == nil
+}
+
+// isAncestor reports whether ancestor is an ancestor of rev, as the
+// _is_ancestor that unmerged upstream pre-commit/pre-commit#3427 adds does
+// with `git merge-base --is-ancestor`. Like revExists, git's stderr is not
+// captured.
+func isAncestor(dir, ancestor, rev string) bool {
+	cmd := git.Command("merge-base", "--is-ancestor", ancestor, rev)
 	cmd.Dir = dir
 	cmd.Env = git.NoGitEnv()
 	cmd.Stderr = os.Stderr

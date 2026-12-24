@@ -270,3 +270,51 @@ func TestValidateHookConfig(t *testing.T) {
 		t.Errorf("with a config: stop=%v out=%q", stop, out)
 	}
 }
+
+// pre-commit/pre-commit#3427 (unmerged upstream, ported ahead of it): after a
+// rebase the old remote tip is still in the object store but is no longer an
+// ancestor of the local tip, so remote_sha..local_sha would sweep in every
+// change between the old and new bases. Such a line takes the ancestor walk.
+func TestPrePushArgsAfterRebase(t *testing.T) {
+	dir, _, oldFeatSHA := prePushRepo(t)
+	run := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(),
+			"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t",
+			"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	// feat is pushed, then main moves on and feat is rebased onto it.
+	run("push", "-q", "origin", "feat")
+	run("checkout", "-q", "main")
+	if err := os.WriteFile(filepath.Join(dir, "c.txt"), []byte("c\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("add", "c.txt")
+	run("commit", "-q", "-m", "c")
+	run("push", "-q", "origin", "main")
+	newMainSHA := run("rev-parse", "HEAD")
+	run("checkout", "-q", "feat")
+	run("rebase", "-q", "main")
+	newFeatSHA := run("rev-parse", "HEAD")
+
+	stdin := "refs/heads/feat " + newFeatSHA + " refs/heads/feat " + oldFeatSHA + "\n"
+	got, err := prePushArgs(dir, "origin", "../origin.git", []byte(stdin))
+	if err != nil {
+		t.Fatalf("prePushArgs: %v", err)
+	}
+	want := []string{
+		"--from-ref", newMainSHA, "--to-ref", newFeatSHA,
+		"--remote-name", "origin", "--remote-url", "../origin.git",
+		"--remote-branch", "refs/heads/feat", "--local-branch", "refs/heads/feat",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("prePushArgs =\n  %q\nwant\n  %q", got, want)
+	}
+}

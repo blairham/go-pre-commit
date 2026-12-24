@@ -201,6 +201,17 @@ from scratch (`[INFO] This may take a few minutes...`). Nothing is lost permanen
 nothing is free either. Point `PRE_COMMIT_HOME` somewhere separate if you want
 the two kept apart.
 
+**Pre-push after a rebase checks only the rebased commits.** This one is ahead
+of upstream, not level with it: it ports the unmerged
+[pre-commit/pre-commit#3427](https://github.com/pre-commit/pre-commit/pull/3427)
+(for [#2424](https://github.com/pre-commit/pre-commit/issues/2424)). When the
+remote tip of a pushed branch is a commit you have but no longer an ancestor of
+what you are pushing, as after a rebase, pre-commit 4.7.0 still checks
+`remote..local`, which takes in every change between the old base and the new
+one. This tool then walks the commits the remote has on no ref instead, as it
+already does for a new branch. Until upstream merges the PR, this is a known
+divergence from 4.7.0 in that one case.
+
 ## Reporting a divergence
 
 Any behavior difference from Python pre-commit 4.6.x is a bug here. File it
