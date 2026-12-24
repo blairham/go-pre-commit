@@ -113,6 +113,54 @@ func TestCloneFetchesShaShallowly(t *testing.T) {
 	}
 }
 
+// A tag rev leaves its tag in the shallow clone, so a hook that reads its
+// version from git finds it (pre-commit/pre-commit#3617, #319). Without the
+// extra fetch the rev reaches only FETCH_HEAD and the clone has no tags.
+func TestCloneShallowFetchesTagRev(t *testing.T) {
+	work, sha := hookOrigin(t)
+	gitIn(t, work, "tag", "-a", "v1.2.3", "-m", "release")
+	origin := filepath.Join(t.TempDir(), "hooks.git")
+	gitIn(t, work, "clone", "-q", "--bare", work, origin)
+
+	s := New(t.TempDir())
+	got, err := s.Clone(origin, "v1.2.3")
+	if err != nil {
+		t.Fatalf("Clone: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(got, ".git", "shallow")); err != nil {
+		t.Errorf("expected a shallow clone: %v", err)
+	}
+	if h := gitIn(t, got, "rev-parse", "HEAD"); h != sha {
+		t.Errorf("checked out %s, want %s", h, sha)
+	}
+	if tags := gitIn(t, got, "tag", "--points-at", "HEAD"); tags != "v1.2.3" {
+		t.Errorf("tags at HEAD = %q, want %q", tags, "v1.2.3")
+	}
+	if d := gitIn(t, got, "describe", "--tags"); d != "v1.2.3" {
+		t.Errorf("git describe --tags = %q, want %q", d, "v1.2.3")
+	}
+}
+
+// The tag fetch is best-effort: a rev that is not a tag has no
+// refs/tags/<rev> to fetch, and the clone still succeeds shallowly without
+// writing one.
+func TestCloneShallowTagFetchIsBestEffort(t *testing.T) {
+	origin, sha := hookOrigin(t)
+	for _, rev := range []string{sha, "main"} {
+		s := New(t.TempDir())
+		got, err := s.Clone(origin, rev)
+		if err != nil {
+			t.Fatalf("Clone(%s): %v", rev, err)
+		}
+		if _, err := os.Stat(filepath.Join(got, ".git", "shallow")); err != nil {
+			t.Errorf("Clone(%s): expected a shallow clone: %v", rev, err)
+		}
+		if tags := gitIn(t, got, "tag"); tags != "" {
+			t.Errorf("Clone(%s): tags = %q, want none", rev, tags)
+		}
+	}
+}
+
 // git's chatter stays off the terminal; the only thing a first install prints
 // is upstream's "Initializing environment" line.
 func TestCloneOutputIsOnlyTheInitializingLine(t *testing.T) {
