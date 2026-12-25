@@ -16,6 +16,13 @@ Conventional Commit titles of the pull requests it carries, and proposes the
 next version from them; CONTRIBUTING.md says how a release keeps to upstream
 parity anyway.
 
+## [4.7.4](https://github.com/blairham/go-pre-commit/compare/v4.7.3...v4.7.4) (2026-12-25)
+
+
+### Added
+
+* **ci:** add ci/action.yml, a GitHub Action that runs pre-commit-ci ([e86d4ca](https://github.com/blairham/go-pre-commit/commit/e86d4ca5e415b2999acd35bd97fe9229f652df32))
+
 ## [4.7.3](https://github.com/blairham/go-pre-commit/compare/v4.7.2...v4.7.3) (2026-12-24)
 
 
