@@ -311,6 +311,123 @@ jobs:
           fi
           echo "hook environment built, hook ran, file fixed"
 
+  # ci/action.yml (pre-commit-ci) from the checkout, against fixtures small
+  # enough to reason about. Like `action`, it installs the *released* binary.
+  # Each fixture's main already holds a file the hook rejects (the backlog),
+  # so a clean change passing shows the backlog was left out, and the bad
+  # change failing shows the hook ran at all.
+  ci-action:
+    name: CI action (${{ matrix.os }})
+    needs: changes
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.changes.outputs.code == 'true'
+
+      - name: Make the fixtures
+        if: needs.changes.outputs.code == 'true'
+        # Inside the workspace, so the action's hashFiles() can see the config.
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture() { # fixture NAME CONTENT-OF-new.txt
+            dir="$GITHUB_WORKSPACE/.ci-fixtures/$1"
+            mkdir -p "$dir"
+            cd "$dir"
+            git init -q -b main .
+            git config user.email ci@example.com
+            git config user.name CI
+            cat > .pre-commit-config.yaml <<'YAML'
+          repos:
+          -   repo: local
+              hooks:
+              -   id: no-bad
+                  name: no BAD
+                  language: pygrep
+                  entry: BAD
+          YAML
+            git add -A && git commit -qm root
+            printf 'BAD\n' > old.txt
+            git add -A && git commit -qm backlog
+            git checkout -qb feature
+            printf '%s\n' "$2" > new.txt
+            git add -A && git commit -qm change
+          }
+          fixture clean fine
+          fixture bad BAD
+
+      - name: A clean change passes over main's backlog
+        if: needs.changes.outputs.code == 'true'
+        uses: ./ci
+        with:
+          working-directory: .ci-fixtures/clean
+          base: main
+          cache: 'false'
+
+      - name: Run arguments reach pre-commit run
+        if: needs.changes.outputs.code == 'true'
+        # An unknown hook id would fail, so a pass means both words arrived.
+        uses: ./ci
+        with:
+          working-directory: .ci-fixtures/clean
+          base: main
+          args: no-bad --verbose
+          cache: 'false'
+
+      - name: A change with a finding fails
+        id: bad
+        if: needs.changes.outputs.code == 'true'
+        continue-on-error: true
+        uses: ./ci
+        with:
+          working-directory: .ci-fixtures/bad
+          base: main
+          cache: 'false'
+
+      - name: Arguments that pick files are refused
+        id: refused
+        if: needs.changes.outputs.code == 'true'
+        continue-on-error: true
+        uses: ./ci
+        with:
+          working-directory: .ci-fixtures/clean
+          base: main
+          args: --all-files
+          cache: 'false'
+
+      - name: The failing runs failed
+        if: needs.changes.outputs.code == 'true'
+        shell: bash
+        env:
+          BAD: ${{ steps.bad.outcome }}
+          REFUSED: ${{ steps.refused.outcome }}
+        run: |
+          set -euo pipefail
+          echo "finding: $BAD, --all-files: $REFUSED"
+          [ "$BAD" = failure ] || { echo "::error::a change with a finding did not fail" >&2; exit 1; }
+          [ "$REFUSED" = failure ] || { echo "::error::--all-files was not refused" >&2; exit 1; }
+
+  # Dogfood: ci/action.yml over this repository's own change, next to
+  # `CI / Pre-commit` (which still runs the old range-based way). Not a
+  # required check while pre-commit-ci is experimental.
+  pre-commit-ci:
+    name: Pre-commit (pre-commit-ci)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: true
+      - uses: ./ci
+
   # The `action` job above installs the *released* binary, so it cannot test a
   # fix before it ships. This builds the pull request's code on Windows and
   # runs one hook per backend that installs an environment there. Each input
