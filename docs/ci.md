@@ -7,7 +7,9 @@ fail. It fixes nothing.
 It is a second binary, outside the `pre-commit` CLI, so nothing in the
 [frozen contract](stability.md#what-is-frozen) changes. It is **experimental**:
 it ships in every release archive beside `pre-commit` (not in the Homebrew
-formula), and its flags may change until its GitHub Action ships.
+formula) and as a GitHub Action at `blairham/go-pre-commit/ci`, and its flags
+and the action's inputs may change until blairham/.github's shared CI adopts
+it.
 
 ## Why it exists
 
@@ -54,18 +56,45 @@ pre-commit-ci [--base REF] [-- RUN-ARGS...]
 Arguments that pick files themselves (`--all-files`, `--files`, `--from-ref`,
 `--to-ref`) are refused.
 
-In a GitHub Actions job:
+## GitHub Action
+
+`ci/action.yml` installs the release's `pre-commit-ci`, caches hook
+environments, and runs it:
 
 ```yaml
-steps:
-  - uses: actions/checkout@…
-    with:
-      fetch-depth: 0
-  - uses: actions/setup-go@…
-    with:
-      go-version-file: go.mod
-  - run: pre-commit-ci
+jobs:
+  pre-commit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@…
+        with:
+          fetch-depth: 0 # optional: a shallow clone is deepened, but costs a fetch
+      - uses: actions/setup-go@… # only if your hooks build Go
+        with:
+          go-version-file: go.mod
+      - uses: blairham/go-pre-commit/ci@… # pin a commit SHA
 ```
+
+| Input | Default | Meaning |
+|---|---|---|
+| `version` | `latest` | go-pre-commit release to install; `pre-commit-ci` ships from `v4.7.3` |
+| `cache` | `true` | Cache `~/.cache/pre-commit` between runs |
+| `base` | (event) | Ref to measure the change from; empty takes the PR base, the commit before a push, or the default branch |
+| `args` | | `RUN-ARGS`, split on whitespace: a hook id, `--hook-stage manual`, `--verbose` |
+| `working-directory` | `.` | The repository to check |
+
+Output: `cache-key`, the key hook environments are cached under.
+
+It replaces the whole range-based setup: no step that resolves base and head,
+no `SKIP: golangci-lint`, no CI-only alias of the golangci-lint hook, and one
+run instead of two. The stock upstream hooks work as they do locally.
+
+GitHub's Marketplace lists only the repository's root action
+(`blairham/go-pre-commit`); this one is used by path and is not listed.
+
+## Outside Actions
 
 It also runs outside Actions: `pre-commit-ci --base origin/main` checks your
 branch's change as one commit. It refuses to run when the index already has

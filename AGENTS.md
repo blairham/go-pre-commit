@@ -35,6 +35,8 @@ make clean       # remove build/, coverage artifacts
 main.go                  # Entry point — delegates to internal/cli.Run()
 cmd/pre-commit-ci/       # Second binary: the experimental CI runner (docs/ci.md) — delegates to internal/ci.Main()
 action.yml               # Composite GitHub Action (repo root) — see CI/CD below
+ci/action.yml            # Second composite action: runs pre-commit-ci (docs/ci.md)
+scripts/action/          # install.sh and cache-key.sh, shared by both actions
 
 internal/
   ci/                    # pre-commit-ci: resolve the change, stage it on its merge base, run, summarize
@@ -87,6 +89,8 @@ test/integration/        # Parity tests against real Python pre-commit (build ta
 | `Parity with Python pre-commit` | Differential suite against real Python pre-commit 4.7.0 |
 | `Build` | `make build` |
 | `Action (ubuntu/macos/windows)` | Runs `action.yml` from the checkout (`uses: ./`): installs the *released* binary, checks the cache key names the runner, and runs a pygrep and a python hook |
+| `CI action (ubuntu/macos/windows)` | Runs `ci/action.yml` from the checkout against fixtures: a clean change passes over main's backlog, a finding fails, run args arrive, `--all-files` is refused |
+| `Pre-commit (pre-commit-ci)` | Dogfood: `ci/action.yml` over this repo's own change, beside `CI / Pre-commit`; not required while experimental |
 | `Hooks from source (windows-latest)` | Builds this checkout on Windows and runs a python, node, golang, ruby and rust hook, each against input it must reject |
 
 The synced config files (`.golangci.yml`, `.pre-commit-config.yaml`, `.editorconfig`, `.yamllint.yml`, `.gitleaks.toml`, `dependabot.yml`, `CODEOWNERS`, `codeql.yml`, `scorecard.yml`) are rendered by blairham/.github's `make sync`; change them there (or as an approved override in its `overrides/go-pre-commit.yml`), not here.

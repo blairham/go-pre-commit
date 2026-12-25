@@ -1,0 +1,85 @@
+name: go-pre-commit-ci
+# Runs pre-commit-ci (docs/ci.md): the repository's hooks on the change a job
+# checked out, staged on its merge base the way a local commit sees it. It
+# fails on findings and on any file a hook would change, and fixes nothing.
+description: >-
+  Run your pre-commit hooks on a pull request's change as one staged commit,
+  and fail on findings. Fixes nothing.
+author: blairham
+
+inputs:
+  version:
+    description: >-
+      Release of go-pre-commit to install (e.g. "v4.7.3", the first with
+      pre-commit-ci), or "latest".
+    required: false
+    default: latest
+  cache:
+    description: Cache hook environments (~/.cache/pre-commit) between runs.
+    required: false
+    default: 'true'
+  base:
+    description: >-
+      Ref to measure the change from (its merge base with HEAD). Empty: the
+      pull request's base, the commit before a push, or the default branch.
+    required: false
+    default: ''
+  args:
+    description: >-
+      Arguments for `pre-commit run`, split on whitespace: a hook id,
+      `--hook-stage manual`, `--verbose`. Arguments that pick files
+      (`--all-files`, `--files`, `--from-ref`, `--to-ref`) are refused.
+    required: false
+    default: ''
+  working-directory:
+    description: Directory of the repository to check.
+    required: false
+    default: .
+
+outputs:
+  cache-key:
+    description: The key hook environments are cached under.
+    value: ${{ steps.cache-key.outputs.key }}
+
+runs:
+  using: composite
+  steps:
+    # The same install and cache key as the root action.yml (shared scripts).
+    # GITHUB_ACTION_PATH is ci/; the expansion turns Windows backslashes into
+    # slashes for Git Bash.
+    - name: Install go-pre-commit
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: bash "${GITHUB_ACTION_PATH//\\//}/../scripts/action/install.sh" pre-commit-ci
+
+    - name: Key hook environments to this runner
+      id: cache-key
+      shell: bash
+      env:
+        CONFIG_HASH: ${{ hashFiles(format('{0}/.pre-commit-config.yaml', inputs.working-directory)) }}
+      run: bash "${GITHUB_ACTION_PATH//\\//}/../scripts/action/cache-key.sh"
+
+    - name: Cache hook environments
+      if: inputs.cache == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/pre-commit
+        key: ${{ steps.cache-key.outputs.key }}
+
+    # Inputs reach the shell as environment variables, never interpolated into
+    # the script, so a value is data and cannot become a command (#308).
+    - name: Run pre-commit-ci
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        BASE: ${{ inputs.base }}
+        ARGS: ${{ inputs.args }}
+      run: |
+        set -euo pipefail
+        cmd=(pre-commit-ci)
+        if [ -n "$BASE" ]; then cmd+=(--base "$BASE"); fi
+        # Word-split without glob expansion.
+        read -r -a extra <<< "$ARGS"
+        if [ "${#extra[@]}" -gt 0 ]; then cmd+=(-- "${extra[@]}"); fi
+        "${cmd[@]}"
