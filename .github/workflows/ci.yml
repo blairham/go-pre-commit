@@ -41,7 +41,7 @@ concurrency:
 jobs:
   ci:
     name: CI
-    uses: blairham/.github/.github/workflows/go-ci.yml@ed30c1599f3dae98165801429893d397069b433c # v0.0.4
+    uses: blairham/.github/.github/workflows/go-ci.yml@8aafcdd10d868d6d7a1017eb468f45ff2b7815d4 # blairham/.github#70 (test, not for merge)
     with:
       # The Makefile's test target: the race detector, verbose.
       test-command: make test
