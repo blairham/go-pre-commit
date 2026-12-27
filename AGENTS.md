@@ -106,7 +106,7 @@ The synced config files (`.golangci.yml`, `.pre-commit-config.yaml`, `.editorcon
 - `go.mod`'s `go` directive is authoritative and must match `.tool-versions`' `golang` pin **exactly** — enforced by the `check-go-version-sync` hook from [blairham/pre-commit-hooks](https://github.com/blairham/pre-commit-hooks), pinned by `rev` in `.pre-commit-config.yaml`
 - golangci-lint and gofumpt are pinned in `go.mod`'s `tool` block — invoke as `go tool <name>`, never a separately installed binary
 - Keep the `golangci-lint` pre-commit `rev` and the `go.mod` tool pin in lockstep
-- goreleaser is pinned in `.tool-versions`, not `go.mod`. `.goreleaser.yaml` uses `homebrew_bottles`, which only the [blairham/goreleaser](https://github.com/blairham/goreleaser) fork parses (goreleaser/goreleaser#7342): official GoReleaser rejects the config, so `release.yml` passes `goreleaser-ref` to run the fork, and a local check or snapshot needs a build of that fork
+- goreleaser is pinned in `.tool-versions`, not `go.mod`. `.goreleaser.yaml` uses `homebrew_bottles`, which only the [blairham/goreleaser](https://github.com/blairham/goreleaser) fork parses (goreleaser/goreleaser#7342): official GoReleaser rejects the config, so `go-release.yml` installs a blairham/goreleaser release by default, and a local check or snapshot needs that release's binary. The formula is pushed with a homebrew-tap token `go-release.yml` mints from the release app (`release.yml` passes `RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY`)
 - At runtime the tool needs **git ≥ 2.31** (`ls-files --deduplicate`), the same floor as upstream; a change that uses a newer git feature must raise it in README.md and docs/parity.md too
 
 ## Key Dependencies

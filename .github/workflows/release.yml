@@ -74,18 +74,16 @@ jobs:
       # workflow's OIDC identity.
       id-token: write
       attestations: write # store the provenance in the repository's attestations
-    uses: blairham/.github/.github/workflows/go-release.yml@2153272b0201b125bdc7e86f60741df1be8a6f6d # v0.0.8
+    uses: blairham/.github/.github/workflows/go-release.yml@f94bb921c3a450d85b8eb85c4c60317a3124f6e0 # v0.0.9
     with:
       tag: ${{ inputs.tag }}
       snapshot: ${{ inputs.dry-run == true }}
-      # blairham/goreleaser at goreleaser/goreleaser#7342's head (branch homebrew-bottles,
-      # 2026-12-16), for homebrew_bottles.
-      goreleaser-ref: 5463631fcd3f22f34fc43f3fa39c2755e64460f7
       test-command: make test
+      # The release app writes the formula to blairham/homebrew-tap:
+      # go-release.yml mints a short-lived token scoped to that repo from it.
+      release-app-client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
     secrets:
-      # A PAT with contents:write on blairham/homebrew-tap, so the formula can
-      # be committed to that separate repo.
-      HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
       # Apple Developer ID signing + notarization of the darwin binaries. The
       # notarize block in .goreleaser.yaml self-disables when MACOS_SIGN_P12
       # is unset.
