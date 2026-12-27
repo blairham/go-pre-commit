@@ -139,8 +139,10 @@ changelog:
 # which matters here, since this binary is what CI runs on Linux runners.
 #
 # homebrew_bottles replaces GoReleaser's deprecated `brews`. It comes from
-# blairham/goreleaser (goreleaser/goreleaser#7342), which release.yml selects
-# with goreleaser-ref; official GoReleaser rejects this key. Its `install` is
+# blairham/goreleaser (goreleaser/goreleaser#7342), whose release
+# go-release.yml runs by default; official GoReleaser rejects this key.
+# HOMEBREW_TAP_TOKEN is the short-lived token go-release.yml mints from the
+# release app, not a repository secret. Its `install` is
 # the build-from-source step and is generated from the build below (main,
 # ldflags, CGO_ENABLED), so none is written here.
 #
