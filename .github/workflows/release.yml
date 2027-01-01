@@ -74,7 +74,7 @@ jobs:
       # workflow's OIDC identity.
       id-token: write
       attestations: write # store the provenance in the repository's attestations
-    uses: blairham/.github/.github/workflows/go-release.yml@f94bb921c3a450d85b8eb85c4c60317a3124f6e0 # v0.0.9
+    uses: blairham/.github/.github/workflows/go-release.yml@5fc3beb38c4f5f30199f922741414a215a27fe8f # v0.0.12
     with:
       tag: ${{ inputs.tag }}
       snapshot: ${{ inputs.dry-run == true }}
